@@ -1,0 +1,6 @@
+{
+  "name": "Stone & Blade",
+  "description": "Minimal geometric 2D survival-dungeon game with auto-swinging sword cones, chasing bat enemies, and an infinite Binding of Isaac-style room loop.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
