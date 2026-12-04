@@ -30,22 +30,23 @@ export function GameOverlays({
           </h1>
           <p className="mt-2.5 text-sm leading-relaxed text-[#94A3B8]">
             Move with <span className="font-mono text-[#E6EDF3]">WASD</span> or{' '}
-            <span className="font-mono text-[#E6EDF3]">Arrow Keys</span>. Your blade
-            swings automatically in your last heading direction.
+            <span className="font-mono text-[#E6EDF3]">Arrow Keys</span>. Begin with
+            your auto-swinging sword cone, then unlock new attacks by felling dungeon
+            bosses.
           </p>
 
           <div className="mt-5 pt-5 border-t border-[#242936] space-y-2 text-xs text-[#94A3B8] text-left">
             <p>
               <strong className="font-medium text-[#E6EDF3]">1. Clear the chamber:</strong>{' '}
-              Defeat bats, zombies, shooters, and volatile foes to retract the iron bars.
+              Defeat all foes to retract the iron door bars.
             </p>
             <p>
-              <strong className="font-medium text-[#E6EDF3]">2. Optional shrines:</strong>{' '}
-              Step onto a center shrine for a stat boost, or skip straight ahead.
+              <strong className="font-medium text-[#E6EDF3]">2. Three random upgrades:</strong>{' '}
+              Choose 1 of 3 shrines after clearing a room to upgrade your sword and unlocked abilities.
             </p>
             <p>
-              <strong className="font-medium text-[#E6EDF3]">3. Infinite descent:</strong>{' '}
-              Every 5th chamber houses the Icosahedron Boss spawner.
+              <strong className="font-medium text-[#E6EDF3]">3. Boss ability choices:</strong>{' '}
+              Every 5th chamber holds an Icosahedron Boss that offers a choice of new abilities.
             </p>
           </div>
 

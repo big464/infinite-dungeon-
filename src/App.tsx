@@ -10,10 +10,11 @@ const INITIAL_HUD: HudSnapshot = {
   hp: 5,
   maxHp: 5,
   roomNumber: 1,
-  enemiesRemaining: 5,
-  totalEnemiesInRoom: 5,
+  enemiesRemaining: 4,
+  totalEnemiesInRoom: 4,
   totalDefeated: 0,
   doorState: 'LOCKED',
+  unlockedAttacks: ['sword'],
   activeBoosts: [],
   bestRoom: 1,
   bossHp: null,
@@ -130,6 +131,21 @@ export default function App() {
     engineRef.current?.setTouchVector(0, 0);
   };
 
+  const attackLabels: Record<string, string> = {
+    sword: 'Sword',
+    fireball: 'Fireball',
+    scythe: 'Scythe',
+    lightning: 'Lightning',
+    shield: 'Shield',
+    slow_aura: 'Slow Aura',
+    poison_aura: 'Poison Aura',
+  };
+
+  const arsenalSummary =
+    hud.unlockedAttacks.length > 0
+      ? hud.unlockedAttacks.map((id) => attackLabels[id] ?? id).join(' · ')
+      : 'Sword';
+
   const boostSummary =
     hud.activeBoosts.length > 0
       ? hud.activeBoosts.slice(-4).join(' · ')
@@ -166,12 +182,14 @@ export default function App() {
         </main>
 
         <footer className="flex flex-wrap items-center justify-between gap-3 px-2 text-xs text-[#94A3B8]">
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <span>Move: WASD or Arrow Keys</span>
             <span aria-hidden="true" className="text-[#475569]">
               ·
             </span>
-            <span>Sword swings automatically along last heading</span>
+            <span>
+              Arsenal: <span className="text-[#CBD5E1]">{arsenalSummary}</span>
+            </span>
             <span aria-hidden="true" className="text-[#475569]">
               ·
             </span>
@@ -179,7 +197,7 @@ export default function App() {
           </div>
 
           <div className="font-mono tabular-nums text-[#94A3B8]">
-            Boosts: <span className="text-[#CBD5E1]">{boostSummary}</span>
+            Upgrades: <span className="text-[#CBD5E1]">{boostSummary}</span>
           </div>
         </footer>
       </div>

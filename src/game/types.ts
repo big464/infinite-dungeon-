@@ -2,7 +2,44 @@ export type GameState = 'TITLE_MENU' | 'PLAYING' | 'PAUSED' | 'GAME_OVER';
 
 export type DoorState = 'LOCKED' | 'OPEN';
 
-export type BoostKey = 'arc' | 'cooldown' | 'speed' | 'damage' | 'vitality';
+export type BoostKey =
+  | 'arc'
+  | 'cooldown'
+  | 'reach'
+  | 'speed'
+  | 'damage'
+  | 'vitality'
+  | 'fireball_damage'
+  | 'fireball_size'
+  | 'fireball_cooldown'
+  | 'fireball_count'
+  | 'scythe_count'
+  | 'scythe_speed'
+  | 'scythe_size'
+  | 'scythe_damage'
+  | 'lightning_damage'
+  | 'lightning_cooldown'
+  | 'lightning_count'
+  | 'shield_size'
+  | 'shield_count'
+  | 'aura_area'
+  | 'slow_strength'
+  | 'poison_rate'
+  | 'unlock_fireball'
+  | 'unlock_scythe'
+  | 'unlock_lightning'
+  | 'unlock_shield'
+  | 'unlock_slow_aura'
+  | 'unlock_poison_aura';
+
+export type AttackId =
+  | 'sword'
+  | 'fireball'
+  | 'scythe'
+  | 'lightning'
+  | 'shield'
+  | 'slow_aura'
+  | 'poison_aura';
 
 export type EnemyKind =
   | 'bat'
@@ -13,13 +50,16 @@ export type EnemyKind =
   | 'bloat_zombie'
   | 'icosahedron_boss';
 
-export type ProjectileKind = 'laser' | 'mace';
+export type ProjectileKind = 'laser' | 'mace' | 'fireball';
 
 export interface BoostDefinition {
   key: BoostKey;
   label: string;
   detail: string;
   accent: string;
+  requiresAttack?: AttackId;
+  requiresAnyAttack?: AttackId[];
+  unlockAttack?: AttackId;
 }
 
 export interface Player {
@@ -33,11 +73,38 @@ export interface Player {
   maxHp: number;
   invulnTimer: number;
   moveSpeed: number;
+  unlockedAttacks: AttackId[];
   swordCooldown: number;
   swordTimer: number;
   swordRange: number;
   swordArc: number;
   swordDamage: number;
+  fireballCooldown: number;
+  fireballTimer: number;
+  fireballDamage: number;
+  fireballRadius: number;
+  fireballCount: number;
+  scytheAngle: number;
+  scytheOrbitRadius: number;
+  scytheAngularSpeed: number;
+  scytheRadius: number;
+  scytheDamage: number;
+  scytheCount: number;
+  lightningCooldown: number;
+  lightningTimer: number;
+  lightningDamage: number;
+  lightningCount: number;
+  shieldCount: number;
+  shieldOrbitRadius: number;
+  shieldArc: number;
+  shieldBlockFlash: number;
+  slowAuraRadius: number;
+  slowAuraStrength: number;
+  poisonAuraRadius: number;
+  poisonTickInterval: number;
+  poisonTimer: number;
+  poisonDamage: number;
+  poisonPulseTimer: number;
   hitFlashTimer: number;
 }
 
@@ -84,6 +151,16 @@ export interface Projectile {
   angle: number;
   spin: number;
   life: number;
+  fromPlayer?: boolean;
+  damage?: number;
+}
+
+export interface LightningEffect {
+  targetX: number;
+  targetY: number;
+  points: Array<{x: number; y: number}>;
+  elapsed: number;
+  duration: number;
 }
 
 export interface ExplosionEffect {
@@ -147,6 +224,7 @@ export interface HudSnapshot {
   totalEnemiesInRoom: number;
   totalDefeated: number;
   doorState: DoorState;
+  unlockedAttacks: AttackId[];
   activeBoosts: string[];
   bestRoom: number;
   bossHp: number | null;

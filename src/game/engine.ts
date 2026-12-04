@@ -1,6 +1,7 @@
 import {gameAudio} from './audio';
 import {renderIcosahedronBoss} from './icosahedron';
 import {
+  AttackId,
   BoostDefinition,
   DoorState,
   Enemy,
@@ -9,6 +10,7 @@ import {
   FloatingLabel,
   GameState,
   HudSnapshot,
+  LightningEffect,
   Particle,
   Player,
   Projectile,
@@ -24,24 +26,79 @@ const DOOR_HALF = DOOR_WIDTH / 2;
 const DOOR_CENTER_X = ARENA_WIDTH / 2;
 const TRANSITION_DURATION = 0.24;
 
+const ATTACK_LABELS: Record<AttackId, string> = {
+  sword: 'Sword',
+  fireball: 'Fireball',
+  scythe: 'Scythe',
+  lightning: 'Lightning',
+  shield: 'Shield',
+  slow_aura: 'Slow Aura',
+  poison_aura: 'Poison Aura',
+};
+
+const ABILITY_UNLOCK_POOL: BoostDefinition[] = [
+  {
+    key: 'unlock_fireball',
+    label: 'Fireball',
+    detail: 'Auto ranged bolt',
+    accent: '#F97316',
+    unlockAttack: 'fireball',
+  },
+  {
+    key: 'unlock_scythe',
+    label: 'Scythe',
+    detail: 'Orbiting blade',
+    accent: '#E2E8F0',
+    unlockAttack: 'scythe',
+  },
+  {
+    key: 'unlock_lightning',
+    label: 'Lightning',
+    detail: 'Random sky strike',
+    accent: '#FACC15',
+    unlockAttack: 'lightning',
+  },
+  {
+    key: 'unlock_shield',
+    label: 'Shield',
+    detail: 'Guards your heading',
+    accent: '#38BDF8',
+    unlockAttack: 'shield',
+  },
+  {
+    key: 'unlock_slow_aura',
+    label: 'Slowing Aura',
+    detail: 'Chills nearby foes',
+    accent: '#22D3EE',
+    unlockAttack: 'slow_aura',
+  },
+  {
+    key: 'unlock_poison_aura',
+    label: 'Poison Aura',
+    detail: 'Ticks area damage',
+    accent: '#4ADE80',
+    unlockAttack: 'poison_aura',
+  },
+];
+
 const BOOST_POOL: BoostDefinition[] = [
   {
     key: 'arc',
     label: 'Wider Arc',
-    detail: '+20 deg sweep',
+    detail: '+22 deg sword',
     accent: '#38BDF8',
   },
   {
     key: 'cooldown',
-    label: 'Quick Cadence',
-    detail: '-12% swing delay',
+    label: 'Sword Tempo',
+    detail: '-14% sword delay',
     accent: '#38BDF8',
   },
   {
-    key: 'speed',
-    label: 'Swift Step',
-    detail: '+12% move speed',
-    accent: '#10B981',
+    key: 'reach',
+    label: 'Longer Reach',
+    detail: '+18 sword range',
+    accent: '#38BDF8',
   },
   {
     key: 'damage',
@@ -50,10 +107,128 @@ const BOOST_POOL: BoostDefinition[] = [
     accent: '#F59E0B',
   },
   {
+    key: 'speed',
+    label: 'Swift Step',
+    detail: '+12% move speed',
+    accent: '#10B981',
+  },
+  {
     key: 'vitality',
     label: 'Vitality',
     detail: '+1 HP restored',
     accent: '#10B981',
+  },
+  {
+    key: 'fireball_damage',
+    label: 'Molten Core',
+    detail: '+1 fireball dmg',
+    accent: '#F97316',
+    requiresAttack: 'fireball',
+  },
+  {
+    key: 'fireball_size',
+    label: 'Blazing Orb',
+    detail: '+40% fireball size',
+    accent: '#FB923C',
+    requiresAttack: 'fireball',
+  },
+  {
+    key: 'fireball_cooldown',
+    label: 'Rapid Ember',
+    detail: '-18% fireball cd',
+    accent: '#F97316',
+    requiresAttack: 'fireball',
+  },
+  {
+    key: 'fireball_count',
+    label: 'Split Fireball',
+    detail: '+1 fireball bolt',
+    accent: '#FB923C',
+    requiresAttack: 'fireball',
+  },
+  {
+    key: 'scythe_size',
+    label: 'Giant Scythe',
+    detail: '+38% scythe size',
+    accent: '#E2E8F0',
+    requiresAttack: 'scythe',
+  },
+  {
+    key: 'scythe_speed',
+    label: 'Whirling Edge',
+    detail: '+25% orbit speed',
+    accent: '#CBD5E1',
+    requiresAttack: 'scythe',
+  },
+  {
+    key: 'scythe_count',
+    label: 'Extra Scythe',
+    detail: '+1 orbiting scythe',
+    accent: '#E2E8F0',
+    requiresAttack: 'scythe',
+  },
+  {
+    key: 'scythe_damage',
+    label: 'Honed Crescent',
+    detail: '+0.5 scythe dmg',
+    accent: '#94A3B8',
+    requiresAttack: 'scythe',
+  },
+  {
+    key: 'lightning_count',
+    label: 'Chain Strike',
+    detail: '+1 extra strike',
+    accent: '#7DD3FC',
+    requiresAttack: 'lightning',
+  },
+  {
+    key: 'lightning_cooldown',
+    label: 'Storm Cadence',
+    detail: '-20% lightning cd',
+    accent: '#FACC15',
+    requiresAttack: 'lightning',
+  },
+  {
+    key: 'lightning_damage',
+    label: 'High Voltage',
+    detail: '+1 lightning dmg',
+    accent: '#FACC15',
+    requiresAttack: 'lightning',
+  },
+  {
+    key: 'shield_size',
+    label: 'Bulwark Shield',
+    detail: '+28 deg shield arc',
+    accent: '#38BDF8',
+    requiresAttack: 'shield',
+  },
+  {
+    key: 'shield_count',
+    label: 'Split Bucklers',
+    detail: '+1 smaller shield',
+    accent: '#7DD3FC',
+    requiresAttack: 'shield',
+  },
+  {
+    key: 'aura_area',
+    label: 'Expanding Auras',
+    detail: '+28 aura radius',
+    accent: '#2DD4BF',
+    requiresAnyAttack: ['slow_aura', 'poison_aura'],
+  },
+  {
+    key: 'slow_strength',
+    label: 'Deep Chill',
+    detail: '+14% enemy slow',
+    accent: '#22D3EE',
+    requiresAttack: 'slow_aura',
+  },
+  {
+    key: 'poison_rate',
+    label: 'Festering Spores',
+    detail: '+28% poison ticks',
+    accent: '#4ADE80',
+    requiresAttack: 'poison_aura',
   },
 ];
 
@@ -91,11 +266,14 @@ export class GameEngine {
   private player: Player;
   private enemies: Enemy[] = [];
   private projectiles: Projectile[] = [];
+  private lightningBolts: LightningEffect[] = [];
   private explosions: ExplosionEffect[] = [];
   private slashes: SlashEffect[] = [];
   private particles: Particle[] = [];
   private floatingLabels: FloatingLabel[] = [];
   private shrines: StatShrine[] = [];
+  private scytheHitTimers = new Map<number, number>();
+  private shieldHitTimers = new Map<number, number>();
   private shrineGraceTimer = 0;
   private activeBoosts: string[] = [];
 
@@ -143,12 +321,39 @@ export class GameEngine {
       hp: 5,
       maxHp: 5,
       invulnTimer: 0,
-      moveSpeed: 238,
-      swordCooldown: 0.7,
+      moveSpeed: 242,
+      unlockedAttacks: ['sword'],
+      swordCooldown: 0.68,
       swordTimer: 0.25,
-      swordRange: 136,
-      swordArc: (112 * Math.PI) / 180,
+      swordRange: 138,
+      swordArc: (114 * Math.PI) / 180,
       swordDamage: 1,
+      fireballCooldown: 1.3,
+      fireballTimer: 0.55,
+      fireballDamage: 1,
+      fireballRadius: 8,
+      fireballCount: 1,
+      scytheAngle: 0,
+      scytheOrbitRadius: 72,
+      scytheAngularSpeed: 3.6,
+      scytheRadius: 15,
+      scytheDamage: 0.5,
+      scytheCount: 1,
+      lightningCooldown: 2.25,
+      lightningTimer: 1.15,
+      lightningDamage: 1.5,
+      lightningCount: 1,
+      shieldCount: 1,
+      shieldOrbitRadius: 31,
+      shieldArc: (74 * Math.PI) / 180,
+      shieldBlockFlash: 0,
+      slowAuraRadius: 118,
+      slowAuraStrength: 0.32,
+      poisonAuraRadius: 108,
+      poisonTickInterval: 0.75,
+      poisonTimer: 0.35,
+      poisonDamage: 0.5,
+      poisonPulseTimer: 0,
       hitFlashTimer: 0,
     };
   }
@@ -192,10 +397,13 @@ export class GameEngine {
     this.activeBoosts = [];
     this.slashes = [];
     this.projectiles = [];
+    this.lightningBolts = [];
     this.explosions = [];
     this.particles = [];
     this.floatingLabels = [];
     this.shrines = [];
+    this.scytheHitTimers.clear();
+    this.shieldHitTimers.clear();
     this.transitionTimer = 0;
     this.screenShake = 0;
     this.gameState = 'PLAYING';
@@ -267,13 +475,16 @@ export class GameEngine {
     spawnDelay: number,
     spawnedByBoss = false
   ): Enemy {
+    const isEarly = room <= 5;
     const scaleStep = Math.max(0, room - 1);
-    const speedBonus = Math.min(64, scaleStep * 4.2);
+    const speedBonus = isEarly
+      ? Math.min(18, scaleStep * 3)
+      : Math.min(64, 18 + (room - 5) * 4.5);
     const id = this.nextEntityId++;
 
     switch (kind) {
       case 'zombie': {
-        const hp = 3 + Math.floor(room / 6);
+        const hp = isEarly ? 2 : 3 + Math.floor((room - 5) / 5);
         return {
           id,
           kind,
@@ -283,11 +494,11 @@ export class GameEngine {
           vy: 0,
           knockVx: 0,
           knockVy: 0,
-          knockResist: 0.4,
+          knockResist: isEarly ? 0.5 : 0.4,
           radius: 17,
           hp,
           maxHp: hp,
-          speed: (62 + speedBonus * 0.45) * (0.94 + Math.random() * 0.12),
+          speed: (isEarly ? 52 : 62 + speedBonus * 0.45) * (0.94 + Math.random() * 0.12),
           spawnTimer: spawnDelay,
           spawnDuration: Math.max(0.38, spawnDelay),
           hitFlashTimer: 0,
@@ -299,7 +510,7 @@ export class GameEngine {
         };
       }
       case 'eye_bat': {
-        const hp = 2 + Math.floor(room / 8);
+        const hp = isEarly ? 1 : 2 + Math.floor((room - 5) / 7);
         return {
           id,
           kind,
@@ -313,19 +524,19 @@ export class GameEngine {
           radius: 15,
           hp,
           maxHp: hp,
-          speed: 126 + speedBonus * 0.55,
+          speed: (isEarly ? 105 : 126) + speedBonus * 0.55,
           spawnTimer: spawnDelay,
           spawnDuration: Math.max(0.38, spawnDelay),
           hitFlashTimer: 0,
           animPhase: Math.random() * Math.PI * 2,
-          attackCooldown: 1.1 + Math.random() * 0.9,
+          attackCooldown: (isEarly ? 1.7 : 1.1) + Math.random() * 0.9,
           telegraphTimer: 0,
           aimAngle: Math.atan2(this.player.y - y, this.player.x - x),
           spawnedByBoss,
         };
       }
       case 'mace_zombie': {
-        const hp = 3 + Math.floor(room / 5);
+        const hp = isEarly ? 2 : 3 + Math.floor((room - 5) / 5);
         return {
           id,
           kind,
@@ -335,16 +546,16 @@ export class GameEngine {
           vy: 0,
           knockVx: 0,
           knockVy: 0,
-          knockResist: 0.38,
+          knockResist: isEarly ? 0.48 : 0.38,
           radius: 18,
           hp,
           maxHp: hp,
-          speed: 58 + speedBonus * 0.4,
+          speed: (isEarly ? 48 : 58) + speedBonus * 0.4,
           spawnTimer: spawnDelay,
           spawnDuration: Math.max(0.38, spawnDelay),
           hitFlashTimer: 0,
           animPhase: Math.random() * Math.PI * 2,
-          attackCooldown: 1.3 + Math.random() * 0.8,
+          attackCooldown: (isEarly ? 1.9 : 1.3) + Math.random() * 0.8,
           telegraphTimer: 0,
           aimAngle: Math.atan2(this.player.y - y, this.player.x - x),
           spawnedByBoss,
@@ -365,12 +576,12 @@ export class GameEngine {
           radius: 14,
           hp,
           maxHp: hp,
-          speed: 118 + speedBonus * 0.5,
+          speed: (isEarly ? 98 : 118) + speedBonus * 0.5,
           spawnTimer: spawnDelay,
           spawnDuration: Math.max(0.38, spawnDelay),
           hitFlashTimer: 0,
           animPhase: Math.random() * Math.PI * 2,
-          attackCooldown: 0.6 + Math.random() * 0.5,
+          attackCooldown: (isEarly ? 0.95 : 0.6) + Math.random() * 0.5,
           telegraphTimer: 0,
           aimAngle: Math.atan2(this.player.y - y, this.player.x - x),
           dashState: 'approach',
@@ -380,7 +591,7 @@ export class GameEngine {
         };
       }
       case 'bloat_zombie': {
-        const hp = 4 + Math.floor(room / 6);
+        const hp = isEarly ? 2 : 4 + Math.floor((room - 5) / 6);
         return {
           id,
           kind,
@@ -390,11 +601,11 @@ export class GameEngine {
           vy: 0,
           knockVx: 0,
           knockVy: 0,
-          knockResist: 0.55,
+          knockResist: isEarly ? 0.65 : 0.55,
           radius: 19,
           hp,
           maxHp: hp,
-          speed: 52 + speedBonus * 0.35,
+          speed: (isEarly ? 44 : 52) + speedBonus * 0.35,
           spawnTimer: spawnDelay,
           spawnDuration: Math.max(0.38, spawnDelay),
           hitFlashTimer: 0,
@@ -407,9 +618,9 @@ export class GameEngine {
       }
       case 'icosahedron_boss': {
         const tier = Math.max(1, Math.floor(room / 5));
-        const hp = 24 + (tier - 1) * 16;
+        const hp = tier === 1 ? 16 : 26 + (tier - 2) * 16;
         const initAngle = (Math.random() > 0.5 ? 1 : -1) * (0.45 + Math.random() * 0.6);
-        const speed = 64 + Math.min(36, (tier - 1) * 10);
+        const speed = tier === 1 ? 52 : 64 + Math.min(36, (tier - 1) * 10);
         return {
           id,
           kind,
@@ -419,7 +630,7 @@ export class GameEngine {
           vy: Math.sin(initAngle) * speed,
           knockVx: 0,
           knockVy: 0,
-          knockResist: 0.16,
+          knockResist: tier === 1 ? 0.22 : 0.16,
           radius: 44,
           hp,
           maxHp: hp,
@@ -428,7 +639,7 @@ export class GameEngine {
           spawnDuration: 0.6,
           hitFlashTimer: 0,
           animPhase: 0,
-          attackCooldown: 1.8,
+          attackCooldown: tier === 1 ? 2.6 : 1.8,
           telegraphTimer: 0,
           aimAngle: 0,
           rotX: 0.4,
@@ -438,7 +649,7 @@ export class GameEngine {
       }
       case 'bat':
       default: {
-        const hp = room >= 6 && Math.random() < Math.min(0.4, (room - 5) * 0.06) ? 2 : 1;
+        const hp = room >= 7 && Math.random() < Math.min(0.4, (room - 6) * 0.06) ? 2 : 1;
         return {
           id,
           kind: 'bat',
@@ -452,7 +663,7 @@ export class GameEngine {
           radius: hp > 1 ? 15 : 14,
           hp,
           maxHp: hp,
-          speed: (112 + speedBonus) * (0.92 + Math.random() * 0.16),
+          speed: ((isEarly ? 92 : 112) + speedBonus) * (0.92 + Math.random() * 0.16),
           spawnTimer: spawnDelay,
           spawnDuration: Math.max(0.38, spawnDelay),
           hitFlashTimer: 0,
@@ -468,28 +679,19 @@ export class GameEngine {
 
   private chooseRoomRoster(room: number): EnemyKind[] {
     if (room === 1) {
-      return ['bat', 'bat', 'bat', 'bat', 'bat'];
+      return ['bat', 'bat', 'bat', 'bat'];
     }
     if (room === 2) {
-      return ['bat', 'bat', 'bat', 'bat', 'zombie', 'zombie'];
+      return ['bat', 'bat', 'bat', 'zombie'];
     }
     if (room === 3) {
-      return ['bat', 'bat', 'zombie', 'eye_bat', 'eye_bat', 'missile_bat', 'missile_bat'];
+      return ['bat', 'bat', 'zombie', 'eye_bat', 'missile_bat'];
     }
     if (room === 4) {
-      return [
-        'bat',
-        'zombie',
-        'eye_bat',
-        'mace_zombie',
-        'mace_zombie',
-        'bloat_zombie',
-        'bloat_zombie',
-        'missile_bat',
-      ];
+      return ['bat', 'zombie', 'eye_bat', 'mace_zombie', 'bloat_zombie'];
     }
 
-    const total = Math.min(20, 6 + Math.floor(room * 1.1));
+    const total = Math.min(20, 5 + Math.floor((room - 2) * 1.05));
     const weights: Array<{kind: EnemyKind; w: number}> = [
       {kind: 'bat', w: Math.max(1.2, 4 - room * 0.15)},
       {kind: 'zombie', w: 2.2},
@@ -520,7 +722,7 @@ export class GameEngine {
     const tier = Math.max(1, Math.floor(room / 5));
     const pool: EnemyKind[] =
       tier === 1
-        ? ['bat', 'bat', 'zombie', 'eye_bat', 'missile_bat']
+        ? ['bat', 'bat', 'zombie', 'eye_bat']
         : tier === 2
           ? ['bat', 'zombie', 'eye_bat', 'mace_zombie', 'missile_bat', 'bloat_zombie']
           : ['zombie', 'eye_bat', 'mace_zombie', 'missile_bat', 'bloat_zombie', 'eye_bat'];
@@ -542,12 +744,17 @@ export class GameEngine {
     this.player.y = ARENA_HEIGHT - WALL_THICKNESS - 54;
     this.player.facingAngle = -Math.PI / 2;
     this.player.swordTimer = 0.28;
+    this.player.fireballTimer = 0.55;
+    this.player.lightningTimer = 1.2;
 
     this.enemies = [];
     this.projectiles = [];
+    this.lightningBolts = [];
     this.explosions = [];
     this.shrines = [];
     this.slashes = [];
+    this.scytheHitTimers.clear();
+    this.shieldHitTimers.clear();
     this.doorState = 'LOCKED';
     this.doorOpenAnim = 0;
 
@@ -633,6 +840,10 @@ export class GameEngine {
 
     this.updatePlayer(dt);
     this.updateAutoSword(dt);
+    this.updateAutoFireball(dt);
+    this.updateOrbitingScythe(dt);
+    this.updateAutoLightning(dt);
+    this.updatePoisonAura(dt);
     this.updateEnemies(dt);
     this.updateProjectiles(dt);
     this.updateExplosions(dt);
@@ -758,63 +969,399 @@ export class GameEngine {
       if (!insideCone) continue;
 
       hitAny = true;
-      enemy.hp -= this.player.swordDamage;
-      enemy.hitFlashTimer = 0.09;
-
       const nx = dist > 0.001 ? dx / dist : Math.cos(angle);
       const ny = dist > 0.001 ? dy / dist : Math.sin(angle);
-      const knockStrength = 360 * enemy.knockResist;
-      enemy.knockVx = nx * knockStrength;
-      enemy.knockVy = ny * knockStrength;
-
-      this.emitBurst(enemy.x, enemy.y, '#38BDF8', 5, 110);
-
-      if (enemy.hp <= 0) {
-        killedAny = true;
-        this.totalDefeated += 1;
-
-        if (enemy.kind === 'bloat_zombie') {
-          const blastX = clamp(
-            enemy.x + nx * 10,
-            WALL_THICKNESS + 16,
-            ARENA_WIDTH - WALL_THICKNESS - 16
-          );
-          const blastY = clamp(
-            enemy.y + ny * 10,
-            WALL_THICKNESS + 16,
-            ARENA_HEIGHT - WALL_THICKNESS - 16
-          );
-          this.triggerExplosion(blastX, blastY, 68, '#EAB308');
-        } else if (enemy.kind === 'icosahedron_boss') {
-          bossDied = true;
-          this.emitBurst(enemy.x, enemy.y, '#818CF8', 28, 260);
-          this.emitBurst(enemy.x, enemy.y, '#38BDF8', 18, 210);
-          this.screenShake = Math.max(this.screenShake, 8);
-        } else {
-          this.emitBurst(enemy.x, enemy.y, this.getEnemyBurstColor(enemy.kind), 10, 165);
-        }
-
-        this.enemies.splice(i, 1);
-      }
+      const result = this.damageEnemyAtIndex(
+        i,
+        this.player.swordDamage,
+        nx,
+        ny,
+        360,
+        '#38BDF8'
+      );
+      if (result.killed) killedAny = true;
+      if (result.bossDied) bossDied = true;
     }
 
     if (bossDied) {
-      gameAudio.playBossDefeat();
-      // Dissolve remaining boss-spawned minions cleanly upon boss shatter
-      for (let i = this.enemies.length - 1; i >= 0; i--) {
-        const rem = this.enemies[i];
-        if (rem.spawnedByBoss) {
-          this.emitBurst(rem.x, rem.y, '#818CF8', 8, 130);
-          this.totalDefeated += 1;
-          this.enemies.splice(i, 1);
-        }
-      }
-      this.projectiles = [];
+      this.handleBossShatter();
     } else if (killedAny) {
       gameAudio.playKill();
       this.screenShake = Math.max(this.screenShake, 2.2);
     } else if (hitAny) {
       gameAudio.playHit();
+    }
+  }
+
+  private damageEnemyAtIndex(
+    index: number,
+    damage: number,
+    knockNx: number,
+    knockNy: number,
+    knockSpeed: number,
+    sparkColor: string
+  ): {killed: boolean; bossDied: boolean} {
+    const enemy = this.enemies[index];
+    if (!enemy) return {killed: false, bossDied: false};
+
+    enemy.hp -= damage;
+    enemy.hitFlashTimer = 0.09;
+
+    const knockStrength = knockSpeed * enemy.knockResist;
+    enemy.knockVx = knockNx * knockStrength;
+    enemy.knockVy = knockNy * knockStrength;
+
+    this.emitBurst(enemy.x, enemy.y, sparkColor, 5, 110);
+
+    if (enemy.hp > 0) {
+      return {killed: false, bossDied: false};
+    }
+
+    this.totalDefeated += 1;
+    let bossDied = false;
+
+    if (enemy.kind === 'bloat_zombie') {
+      const blastX = clamp(
+        enemy.x + knockNx * 10,
+        WALL_THICKNESS + 16,
+        ARENA_WIDTH - WALL_THICKNESS - 16
+      );
+      const blastY = clamp(
+        enemy.y + knockNy * 10,
+        WALL_THICKNESS + 16,
+        ARENA_HEIGHT - WALL_THICKNESS - 16
+      );
+      this.triggerExplosion(blastX, blastY, 68, '#EAB308');
+    } else if (enemy.kind === 'icosahedron_boss') {
+      bossDied = true;
+      this.emitBurst(enemy.x, enemy.y, '#818CF8', 28, 260);
+      this.emitBurst(enemy.x, enemy.y, '#38BDF8', 18, 210);
+      this.screenShake = Math.max(this.screenShake, 8);
+    } else {
+      this.emitBurst(enemy.x, enemy.y, this.getEnemyBurstColor(enemy.kind), 10, 165);
+    }
+
+    this.scytheHitTimers.delete(enemy.id);
+    this.shieldHitTimers.delete(enemy.id);
+    this.enemies.splice(index, 1);
+    return {killed: true, bossDied};
+  }
+
+  private handleBossShatter(): void {
+    gameAudio.playBossDefeat();
+    for (let i = this.enemies.length - 1; i >= 0; i--) {
+      const rem = this.enemies[i];
+      if (rem.spawnedByBoss) {
+        this.emitBurst(rem.x, rem.y, '#818CF8', 8, 130);
+        this.totalDefeated += 1;
+        this.scytheHitTimers.delete(rem.id);
+        this.shieldHitTimers.delete(rem.id);
+        this.enemies.splice(i, 1);
+      }
+    }
+    this.projectiles = this.projectiles.filter((p) => p.fromPlayer);
+
+    const hasLockedAbility = ABILITY_UNLOCK_POOL.some(
+      (b) => b.unlockAttack && !this.player.unlockedAttacks.includes(b.unlockAttack)
+    );
+
+    if (hasLockedAbility) {
+      this.floatingLabels.push({
+        x: ARENA_WIDTH / 2,
+        y: ARENA_HEIGHT * 0.34,
+        text: 'Boss Defeated · Choose a New Ability',
+        color: '#38BDF8',
+        elapsed: 0,
+        duration: 2.1,
+      });
+    } else {
+      this.player.maxHp += 1;
+      this.player.hp = Math.min(this.player.maxHp, this.player.hp + 1);
+      this.player.swordDamage += 1;
+      this.player.fireballDamage += 1;
+      this.player.lightningDamage += 1;
+      this.player.poisonDamage = Number((this.player.poisonDamage + 0.5).toFixed(2));
+      this.player.scytheDamage = Math.min(
+        this.player.swordDamage - 0.5,
+        this.player.scytheDamage + 0.5
+      );
+      this.floatingLabels.push({
+        x: this.player.x,
+        y: this.player.y - 28,
+        text: 'Boss Surge: All Attacks Empowered',
+        color: '#F59E0B',
+        elapsed: 0,
+        duration: 2.0,
+      });
+    }
+
+    this.emitHud(true);
+  }
+
+  private updateAutoFireball(dt: number): void {
+    if (!this.player.unlockedAttacks.includes('fireball')) return;
+
+    this.player.fireballTimer -= dt;
+    if (this.player.fireballTimer > 0) return;
+
+    this.player.fireballTimer += this.player.fireballCooldown;
+    const baseAngle = this.player.facingAngle;
+    const speed = 415;
+    const count = this.player.fireballCount;
+    const spread = 0.18;
+
+    for (let k = 0; k < count; k++) {
+      const offset = (k - (count - 1) * 0.5) * spread;
+      const angle = baseAngle + offset;
+      this.projectiles.push({
+        id: this.nextEntityId++,
+        kind: 'fireball',
+        x: this.player.x + Math.cos(angle) * (this.player.radius + 6),
+        y: this.player.y + Math.sin(angle) * (this.player.radius + 6),
+        vx: Math.cos(angle) * speed,
+        vy: Math.sin(angle) * speed,
+        radius: this.player.fireballRadius,
+        angle,
+        spin: 0,
+        life: 2.4,
+        fromPlayer: true,
+        damage: this.player.fireballDamage,
+      });
+    }
+    gameAudio.playFireball();
+  }
+
+  private updatePoisonAura(dt: number): void {
+    if (this.player.poisonPulseTimer > 0) {
+      this.player.poisonPulseTimer = Math.max(0, this.player.poisonPulseTimer - dt);
+    }
+
+    if (!this.player.unlockedAttacks.includes('poison_aura')) return;
+
+    this.player.poisonTimer -= dt;
+    if (this.player.poisonTimer > 0) return;
+
+    this.player.poisonTimer += this.player.poisonTickInterval;
+    let hitAny = false;
+    let killedAny = false;
+    let bossDied = false;
+
+    for (let i = this.enemies.length - 1; i >= 0; i--) {
+      const enemy = this.enemies[i];
+      if (enemy.spawnTimer > 0) continue;
+
+      const dx = enemy.x - this.player.x;
+      const dy = enemy.y - this.player.y;
+      const dist = Math.hypot(dx, dy);
+      if (dist > this.player.poisonAuraRadius + enemy.radius) continue;
+
+      hitAny = true;
+      const nx = dist > 0.001 ? dx / dist : 0;
+      const ny = dist > 0.001 ? dy / dist : 0;
+      const result = this.damageEnemyAtIndex(
+        i,
+        this.player.poisonDamage,
+        nx,
+        ny,
+        35,
+        '#4ADE80'
+      );
+      if (result.killed) killedAny = true;
+      if (result.bossDied) bossDied = true;
+    }
+
+    if (hitAny) {
+      this.player.poisonPulseTimer = 0.22;
+      if (bossDied) {
+        this.handleBossShatter();
+      } else if (killedAny) {
+        gameAudio.playKill();
+      } else {
+        gameAudio.playPoisonTick();
+      }
+    }
+  }
+
+  private isInterceptedByShield(
+    targetX: number,
+    targetY: number,
+    targetRadius: number
+  ): boolean {
+    if (!this.player.unlockedAttacks.includes('shield')) return false;
+
+    const dx = targetX - this.player.x;
+    const dy = targetY - this.player.y;
+    const dist = Math.hypot(dx, dy);
+
+    if (
+      dist > this.player.shieldOrbitRadius + targetRadius + 7 ||
+      dist < this.player.radius * 0.55
+    ) {
+      return false;
+    }
+
+    const angleToTarget = Math.atan2(dy, dx);
+    const angularAllowance =
+      this.player.shieldArc * 0.5 +
+      Math.asin(Math.min(1, targetRadius / Math.max(1, dist)));
+
+    for (let k = 0; k < this.player.shieldCount; k++) {
+      const shieldAngle =
+        this.player.facingAngle + (Math.PI * 2 * k) / this.player.shieldCount;
+      const diff = Math.abs(normalizeAngle(angleToTarget - shieldAngle));
+      if (diff <= angularAllowance) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  private updateOrbitingScythe(dt: number): void {
+    if (!this.player.unlockedAttacks.includes('scythe')) return;
+
+    this.player.scytheAngle =
+      (this.player.scytheAngle + this.player.scytheAngularSpeed * dt) % (Math.PI * 2);
+
+    for (const [id, remaining] of this.scytheHitTimers.entries()) {
+      const next = remaining - dt;
+      if (next <= 0) {
+        this.scytheHitTimers.delete(id);
+      } else {
+        this.scytheHitTimers.set(id, next);
+      }
+    }
+
+    let hitAny = false;
+    let killedAny = false;
+    let bossDied = false;
+    const count = this.player.scytheCount;
+
+    for (let k = 0; k < count; k++) {
+      const angle = this.player.scytheAngle + (Math.PI * 2 * k) / count;
+      const sx = this.player.x + Math.cos(angle) * this.player.scytheOrbitRadius;
+      const sy = this.player.y + Math.sin(angle) * this.player.scytheOrbitRadius;
+
+      for (let i = this.enemies.length - 1; i >= 0; i--) {
+        const enemy = this.enemies[i];
+        if (enemy.spawnTimer > 0) continue;
+        if (this.scytheHitTimers.has(enemy.id)) continue;
+
+        const dx = enemy.x - sx;
+        const dy = enemy.y - sy;
+        const dist = Math.hypot(dx, dy);
+        if (dist > this.player.scytheRadius + enemy.radius) continue;
+
+        this.scytheHitTimers.set(enemy.id, 0.42);
+        hitAny = true;
+
+        const pdx = enemy.x - this.player.x;
+        const pdy = enemy.y - this.player.y;
+        const pDist = Math.hypot(pdx, pdy) || 1;
+        const result = this.damageEnemyAtIndex(
+          i,
+          this.player.scytheDamage,
+          pdx / pDist,
+          pdy / pDist,
+          195,
+          '#E2E8F0'
+        );
+        if (result.killed) killedAny = true;
+        if (result.bossDied) bossDied = true;
+      }
+    }
+
+    if (bossDied) {
+      this.handleBossShatter();
+    } else if (killedAny) {
+      gameAudio.playKill();
+    } else if (hitAny) {
+      gameAudio.playScytheHit();
+    }
+  }
+
+  private updateAutoLightning(dt: number): void {
+    for (let i = this.lightningBolts.length - 1; i >= 0; i--) {
+      const bolt = this.lightningBolts[i];
+      bolt.elapsed += dt;
+      if (bolt.elapsed >= bolt.duration) {
+        this.lightningBolts.splice(i, 1);
+      }
+    }
+
+    if (!this.player.unlockedAttacks.includes('lightning')) return;
+
+    this.player.lightningTimer -= dt;
+    if (this.player.lightningTimer > 0) return;
+
+    const activeIds: number[] = [];
+    for (let i = 0; i < this.enemies.length; i++) {
+      if (this.enemies[i].spawnTimer <= 0) {
+        activeIds.push(this.enemies[i].id);
+      }
+    }
+
+    if (activeIds.length === 0) {
+      this.player.lightningTimer = 0.15;
+      return;
+    }
+
+    this.player.lightningTimer += this.player.lightningCooldown;
+    const strikes = Math.min(this.player.lightningCount, activeIds.length);
+    let bossDied = false;
+
+    for (let sIdx = 0; sIdx < strikes; sIdx++) {
+      if (activeIds.length === 0) break;
+      const pickPos = Math.floor(Math.random() * activeIds.length);
+      const targetId = activeIds.splice(pickPos, 1)[0];
+      const targetIdx = this.enemies.findIndex((e) => e.id === targetId);
+      if (targetIdx === -1) continue;
+
+      const target = this.enemies[targetIdx];
+      const tx = target.x;
+      const ty = target.y;
+
+      const segments = 7;
+      const startY = Math.max(12, ty - 260);
+      const points: Array<{x: number; y: number}> = [
+        {x: tx + (Math.random() - 0.5) * 18, y: startY},
+      ];
+      for (let s = 1; s < segments; s++) {
+        const frac = s / segments;
+        const py = startY + (ty - startY) * frac;
+        const px = tx + (Math.random() - 0.5) * 28;
+        points.push({x: px, y: py});
+      }
+      points.push({x: tx, y: ty});
+
+      this.lightningBolts.push({
+        targetX: tx,
+        targetY: ty,
+        points,
+        elapsed: 0,
+        duration: 0.24,
+      });
+
+      this.emitBurst(tx, ty, '#FEF08A', 10, 150);
+
+      const kdx = tx - this.player.x;
+      const kdy = ty - this.player.y;
+      const kDist = Math.hypot(kdx, kdy) || 1;
+      const result = this.damageEnemyAtIndex(
+        targetIdx,
+        this.player.lightningDamage,
+        kdx / kDist,
+        kdy / kDist,
+        210,
+        '#38BDF8'
+      );
+      if (result.bossDied) bossDied = true;
+    }
+
+    gameAudio.playLightning();
+    this.screenShake = Math.max(this.screenShake, 2.0);
+
+    if (bossDied) {
+      this.handleBossShatter();
     }
   }
 
@@ -860,7 +1407,7 @@ export class GameEngine {
   private unlockDoorAndSpawnShrines(): void {
     this.doorState = 'OPEN';
     this.doorOpenAnim = 0;
-    this.shrineGraceTimer = 0.35;
+    this.shrineGraceTimer = 0.45;
     gameAudio.playDoorOpen();
 
     this.emitBurst(DOOR_CENTER_X, WALL_THICKNESS, '#F59E0B', 14, 150);
@@ -873,31 +1420,137 @@ export class GameEngine {
       duration: 1.3,
     });
 
+    if (this.isBossRoom(this.roomNumber)) {
+      const lockedAbilities = ABILITY_UNLOCK_POOL.filter(
+        (b) =>
+          b.unlockAttack && !this.player.unlockedAttacks.includes(b.unlockAttack)
+      );
+
+      if (lockedAbilities.length > 0) {
+        const shuffled = [...lockedAbilities];
+        for (let i = shuffled.length - 1; i > 0; i--) {
+          const j = Math.floor(Math.random() * (i + 1));
+          [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]];
+        }
+        const chosen = shuffled.slice(0, 3);
+        const centerY = ARENA_HEIGHT * 0.48;
+        const offsets =
+          chosen.length === 1
+            ? [0]
+            : chosen.length === 2
+              ? [-95, 95]
+              : [-155, 0, 155];
+
+        this.shrines = chosen.map((boost, idx) => ({
+          id: this.nextEntityId++,
+          x: ARENA_WIDTH / 2 + offsets[idx],
+          y: centerY,
+          radius: 20,
+          boost,
+          claimed: false,
+          fadeTimer: 0,
+          pulsePhase: idx * ((Math.PI * 2) / Math.max(1, chosen.length)),
+        }));
+        return;
+      }
+    }
+
     const available = BOOST_POOL.filter((b) => {
+      if (
+        b.requiresAttack &&
+        !this.player.unlockedAttacks.includes(b.requiresAttack)
+      ) {
+        return false;
+      }
+      if (
+        b.requiresAnyAttack &&
+        !b.requiresAnyAttack.some((atk) => this.player.unlockedAttacks.includes(atk))
+      ) {
+        return false;
+      }
       if (b.key === 'vitality' && this.player.hp >= this.player.maxHp) {
         return false;
       }
       if (b.key === 'arc' && this.player.swordArc >= (210 * Math.PI) / 180) {
         return false;
       }
-      if (b.key === 'cooldown' && this.player.swordCooldown <= 0.3) {
+      if (b.key === 'cooldown' && this.player.swordCooldown <= 0.28) {
+        return false;
+      }
+      if (b.key === 'reach' && this.player.swordRange >= 210) {
         return false;
       }
       if (b.key === 'speed' && this.player.moveSpeed >= 380) {
         return false;
       }
+      if (b.key === 'fireball_count' && this.player.fireballCount >= 3) {
+        return false;
+      }
+      if (b.key === 'fireball_size' && this.player.fireballRadius >= 16) {
+        return false;
+      }
+      if (b.key === 'fireball_cooldown' && this.player.fireballCooldown <= 0.48) {
+        return false;
+      }
+      if (b.key === 'scythe_count' && this.player.scytheCount >= 3) {
+        return false;
+      }
+      if (b.key === 'scythe_size' && this.player.scytheRadius >= 29) {
+        return false;
+      }
+      if (b.key === 'scythe_speed' && this.player.scytheAngularSpeed >= 7) {
+        return false;
+      }
+      if (
+        b.key === 'scythe_damage' &&
+        this.player.scytheDamage + 0.5 >= this.player.swordDamage
+      ) {
+        return false;
+      }
+      if (b.key === 'lightning_count' && this.player.lightningCount >= 4) {
+        return false;
+      }
+      if (b.key === 'lightning_cooldown' && this.player.lightningCooldown <= 0.65) {
+        return false;
+      }
+      if (b.key === 'shield_count' && this.player.shieldCount >= 4) {
+        return false;
+      }
+      if (b.key === 'shield_size' && this.player.shieldArc >= (152 * Math.PI) / 180) {
+        return false;
+      }
+      if (
+        b.key === 'aura_area' &&
+        this.player.slowAuraRadius >= 230 &&
+        this.player.poisonAuraRadius >= 230
+      ) {
+        return false;
+      }
+      if (b.key === 'slow_strength' && this.player.slowAuraStrength >= 0.72) {
+        return false;
+      }
+      if (b.key === 'poison_rate' && this.player.poisonTickInterval <= 0.24) {
+        return false;
+      }
       return true;
     });
 
-    const pool = available.length >= 2 ? [...available] : [...BOOST_POOL];
+    const fallback = BOOST_POOL.filter(
+      (b) =>
+        (!b.requiresAttack ||
+          this.player.unlockedAttacks.includes(b.requiresAttack)) &&
+        (!b.requiresAnyAttack ||
+          b.requiresAnyAttack.some((atk) => this.player.unlockedAttacks.includes(atk)))
+    );
+    const pool = available.length >= 3 ? [...available] : [...fallback];
     for (let i = pool.length - 1; i > 0; i--) {
       const j = Math.floor(Math.random() * (i + 1));
       [pool[i], pool[j]] = [pool[j], pool[i]];
     }
 
-    const chosen = pool.slice(0, 2);
+    const chosen = pool.slice(0, 3);
     const centerY = ARENA_HEIGHT * 0.48;
-    const offsets = [-88, 88];
+    const offsets = [-150, 0, 150];
 
     this.shrines = chosen.map((boost, idx) => ({
       id: this.nextEntityId++,
@@ -907,7 +1560,7 @@ export class GameEngine {
       boost,
       claimed: false,
       fadeTimer: 0,
-      pulsePhase: idx * Math.PI,
+      pulsePhase: idx * ((Math.PI * 2) / 3),
     }));
   }
 
@@ -917,15 +1570,47 @@ export class GameEngine {
     const minY = WALL_THICKNESS;
     const maxY = ARENA_HEIGHT - WALL_THICKNESS;
 
+    if (this.player.shieldBlockFlash > 0) {
+      this.player.shieldBlockFlash = Math.max(0, this.player.shieldBlockFlash - dt);
+    }
+    for (const [id, remaining] of this.shieldHitTimers.entries()) {
+      const next = remaining - dt;
+      if (next <= 0) {
+        this.shieldHitTimers.delete(id);
+      } else {
+        this.shieldHitTimers.set(id, next);
+      }
+    }
+
+    const hasSlowAura = this.player.unlockedAttacks.includes('slow_aura');
+    const hasShield = this.player.unlockedAttacks.includes('shield');
+
     for (let i = this.enemies.length - 1; i >= 0; i--) {
       const enemy = this.enemies[i];
-      enemy.animPhase += dt * (enemy.kind === 'zombie' || enemy.kind === 'mace_zombie' || enemy.kind === 'bloat_zombie' ? 7 : 13);
+      const distToPlayerRaw = Math.hypot(
+        this.player.x - enemy.x,
+        this.player.y - enemy.y
+      );
+      const isSlowed =
+        hasSlowAura &&
+        enemy.spawnTimer <= 0 &&
+        distToPlayerRaw <= this.player.slowAuraRadius + enemy.radius;
+      const slowMult = isSlowed ? 1 - this.player.slowAuraStrength : 1;
+
+      enemy.animPhase +=
+        dt *
+        slowMult *
+        (enemy.kind === 'zombie' ||
+        enemy.kind === 'mace_zombie' ||
+        enemy.kind === 'bloat_zombie'
+          ? 7
+          : 13);
 
       if (enemy.kind === 'icosahedron_boss') {
         const spinBoost = enemy.telegraphTimer > 0 ? 2.6 : 1;
-        enemy.rotX = (enemy.rotX ?? 0) + dt * 0.75 * spinBoost;
-        enemy.rotY = (enemy.rotY ?? 0) + dt * 1.1 * spinBoost;
-        enemy.rotZ = (enemy.rotZ ?? 0) + dt * 0.55 * spinBoost;
+        enemy.rotX = (enemy.rotX ?? 0) + dt * 0.75 * spinBoost * slowMult;
+        enemy.rotY = (enemy.rotY ?? 0) + dt * 1.1 * spinBoost * slowMult;
+        enemy.rotZ = (enemy.rotZ ?? 0) + dt * 0.55 * spinBoost * slowMult;
       }
 
       if (enemy.hitFlashTimer > 0) {
@@ -1077,16 +1762,19 @@ export class GameEngine {
         moveX = enemy.vx;
         moveY = enemy.vy;
 
+        const tier = Math.max(1, Math.floor(this.roomNumber / 5));
+        const maxMinions = tier === 1 ? 4 : 7;
+
         if (enemy.telegraphTimer > 0) {
           enemy.telegraphTimer -= dt;
           moveX *= 0.45;
           moveY *= 0.45;
           if (enemy.telegraphTimer <= 0) {
             this.spawnBossMinions(enemy);
-            const tier = Math.max(1, Math.floor(this.roomNumber / 5));
             const hpRatio = enemy.hp / enemy.maxHp;
-            const baseInterval = Math.max(1.5, 2.5 - (tier - 1) * 0.22);
-            enemy.attackCooldown = hpRatio < 0.5 ? baseInterval * 0.8 : baseInterval;
+            const baseInterval =
+              tier === 1 ? 3.1 : Math.max(1.5, 2.5 - (tier - 1) * 0.22);
+            enemy.attackCooldown = hpRatio < 0.5 ? baseInterval * 0.82 : baseInterval;
           }
         } else {
           enemy.attackCooldown -= dt;
@@ -1094,7 +1782,7 @@ export class GameEngine {
             const activeMinions = this.enemies.filter(
               (e) => e.kind !== 'icosahedron_boss'
             ).length;
-            if (activeMinions < 7) {
+            if (activeMinions < maxMinions) {
               enemy.telegraphTimer = 0.52;
             } else {
               enemy.attackCooldown = 0.65;
@@ -1133,8 +1821,11 @@ export class GameEngine {
       enemy.knockVx *= decay;
       enemy.knockVy *= decay;
 
-      const nextX = enemy.x + (moveX + sepX + enemy.knockVx) * dt;
-      const nextY = enemy.y + (moveY + sepY + enemy.knockVy) * dt;
+      const effectiveMoveX = moveX * slowMult;
+      const effectiveMoveY = moveY * slowMult;
+
+      const nextX = enemy.x + (effectiveMoveX + sepX + enemy.knockVx) * dt;
+      const nextY = enemy.y + (effectiveMoveY + sepY + enemy.knockVy) * dt;
 
       if (enemy.kind === 'icosahedron_boss') {
         const hitLeft = nextX <= minX + enemy.radius;
@@ -1170,8 +1861,56 @@ export class GameEngine {
         enemy.y = clamp(nextY, minY + enemy.radius, maxY - enemy.radius);
       }
 
-      // Contact check with player
+      // Shield deflection check before player body contact
       const contactDist = Math.hypot(this.player.x - enemy.x, this.player.y - enemy.y);
+      if (
+        hasShield &&
+        !this.shieldHitTimers.has(enemy.id) &&
+        contactDist <= this.player.shieldOrbitRadius + enemy.radius + 5 &&
+        this.isInterceptedByShield(enemy.x, enemy.y, enemy.radius)
+      ) {
+        this.player.shieldBlockFlash = 0.14;
+        gameAudio.playShieldBlock();
+        this.emitBurst(enemy.x, enemy.y, '#38BDF8', 8, 150);
+
+        if (enemy.kind === 'missile_bat' && enemy.dashState === 'dashing') {
+          this.explosions.push({
+            x: enemy.x,
+            y: enemy.y,
+            radius: 44,
+            color: '#38BDF8',
+            elapsed: 0,
+            duration: 0.22,
+          });
+          this.totalDefeated += 1;
+          this.shieldHitTimers.delete(enemy.id);
+          this.scytheHitTimers.delete(enemy.id);
+          this.enemies.splice(i, 1);
+          continue;
+        }
+
+        const pushDx = enemy.x - this.player.x;
+        const pushDy = enemy.y - this.player.y;
+        const pushDist = Math.hypot(pushDx, pushDy) || 1;
+        const pnx = pushDx / pushDist;
+        const pny = pushDy / pushDist;
+        enemy.knockVx = pnx * 300 * Math.max(0.55, enemy.knockResist);
+        enemy.knockVy = pny * 300 * Math.max(0.55, enemy.knockResist);
+        enemy.x = clamp(
+          this.player.x + pnx * (this.player.shieldOrbitRadius + enemy.radius + 6),
+          minX + enemy.radius,
+          maxX - enemy.radius
+        );
+        enemy.y = clamp(
+          this.player.y + pny * (this.player.shieldOrbitRadius + enemy.radius + 6),
+          minY + enemy.radius,
+          maxY - enemy.radius
+        );
+        this.shieldHitTimers.set(enemy.id, 0.25);
+        continue;
+      }
+
+      // Contact check with player
       if (contactDist < this.player.radius + enemy.radius - 2) {
         if (enemy.kind === 'bloat_zombie') {
           this.triggerExplosion(enemy.x, enemy.y, 70, '#EAB308');
@@ -1233,6 +1972,20 @@ export class GameEngine {
       proj.y += proj.vy * dt;
       proj.angle += proj.spin * dt;
 
+      if (proj.fromPlayer && proj.kind === 'fireball' && Math.random() < 0.55) {
+        this.particles.push({
+          x: proj.x - Math.cos(proj.angle) * 6 + (Math.random() - 0.5) * 4,
+          y: proj.y - Math.sin(proj.angle) * 6 + (Math.random() - 0.5) * 4,
+          vx: (Math.random() - 0.5) * 35,
+          vy: (Math.random() - 0.5) * 35,
+          size: 2.5,
+          color: Math.random() < 0.5 ? '#F97316' : '#FACC15',
+          alpha: 1,
+          elapsed: 0,
+          duration: 0.16,
+        });
+      }
+
       const hitWall =
         proj.x - proj.radius <= minX ||
         proj.x + proj.radius >= maxX ||
@@ -1240,8 +1993,56 @@ export class GameEngine {
         proj.y + proj.radius >= maxY;
 
       if (hitWall || proj.life <= 0) {
-        const sparkColor = proj.kind === 'laser' ? '#E879F9' : '#94A3B8';
+        const sparkColor =
+          proj.kind === 'fireball'
+            ? '#F97316'
+            : proj.kind === 'laser'
+              ? '#E879F9'
+              : '#94A3B8';
         this.emitBurst(proj.x, proj.y, sparkColor, 6, 95);
+        this.projectiles.splice(i, 1);
+        continue;
+      }
+
+      if (proj.fromPlayer) {
+        let hitEnemyIndex = -1;
+        for (let j = 0; j < this.enemies.length; j++) {
+          const enemy = this.enemies[j];
+          if (enemy.spawnTimer > 0) continue;
+          const dist = Math.hypot(enemy.x - proj.x, enemy.y - proj.y);
+          if (dist <= enemy.radius + proj.radius) {
+            hitEnemyIndex = j;
+            break;
+          }
+        }
+
+        if (hitEnemyIndex !== -1) {
+          const pSpeed = Math.hypot(proj.vx, proj.vy) || 1;
+          const result = this.damageEnemyAtIndex(
+            hitEnemyIndex,
+            proj.damage ?? this.player.fireballDamage,
+            proj.vx / pSpeed,
+            proj.vy / pSpeed,
+            240,
+            '#F97316'
+          );
+          this.emitBurst(proj.x, proj.y, '#FACC15', 8, 140);
+          if (result.bossDied) {
+            this.handleBossShatter();
+          } else if (result.killed) {
+            gameAudio.playKill();
+          } else {
+            gameAudio.playHit();
+          }
+          this.projectiles.splice(i, 1);
+        }
+        continue;
+      }
+
+      if (this.isInterceptedByShield(proj.x, proj.y, proj.radius)) {
+        this.player.shieldBlockFlash = 0.14;
+        gameAudio.playShieldBlock();
+        this.emitBurst(proj.x, proj.y, '#38BDF8', 7, 130);
         this.projectiles.splice(i, 1);
         continue;
       }
@@ -1326,10 +2127,12 @@ export class GameEngine {
         this.floatingLabels.push({
           x: shrine.x,
           y: shrine.y - 18,
-          text: `${shrine.boost.label} (${shrine.boost.detail})`,
+          text: shrine.boost.unlockAttack
+            ? `Unlocked ${ATTACK_LABELS[shrine.boost.unlockAttack]}!`
+            : `${shrine.boost.label} (${shrine.boost.detail})`,
           color: shrine.boost.accent,
           elapsed: 0,
-          duration: 1.4,
+          duration: 1.5,
         });
         gameAudio.playPickup();
 
@@ -1344,20 +2147,38 @@ export class GameEngine {
   }
 
   private applyBoost(boost: BoostDefinition): void {
+    if (boost.unlockAttack) {
+      if (!this.player.unlockedAttacks.includes(boost.unlockAttack)) {
+        this.player.unlockedAttacks.push(boost.unlockAttack);
+      }
+      if (boost.unlockAttack === 'fireball') {
+        this.player.fireballTimer = 0.25;
+      } else if (boost.unlockAttack === 'lightning') {
+        this.player.lightningTimer = 0.4;
+      } else if (boost.unlockAttack === 'poison_aura') {
+        this.player.poisonTimer = 0.25;
+      }
+      return;
+    }
+
     switch (boost.key) {
       case 'arc':
         this.player.swordArc = Math.min(
           (220 * Math.PI) / 180,
-          this.player.swordArc + (20 * Math.PI) / 180
+          this.player.swordArc + (22 * Math.PI) / 180
         );
         this.activeBoosts.push('Wider Arc');
         break;
       case 'cooldown':
         this.player.swordCooldown = Math.max(
-          0.28,
-          this.player.swordCooldown * 0.88
+          0.26,
+          this.player.swordCooldown * 0.86
         );
-        this.activeBoosts.push('Quick Cadence');
+        this.activeBoosts.push('Sword Tempo');
+        break;
+      case 'reach':
+        this.player.swordRange = Math.min(220, this.player.swordRange + 18);
+        this.activeBoosts.push('Longer Reach');
         break;
       case 'speed':
         this.player.moveSpeed = Math.min(390, this.player.moveSpeed * 1.12);
@@ -1375,6 +2196,96 @@ export class GameEngine {
           this.player.hp += 1;
         }
         this.activeBoosts.push('Vitality');
+        break;
+      case 'fireball_damage':
+        this.player.fireballDamage += 1;
+        this.activeBoosts.push('Molten Core');
+        break;
+      case 'fireball_size':
+        this.player.fireballRadius = Math.min(16, this.player.fireballRadius + 3);
+        this.activeBoosts.push('Blazing Orb');
+        break;
+      case 'fireball_cooldown':
+        this.player.fireballCooldown = Math.max(
+          0.45,
+          this.player.fireballCooldown * 0.82
+        );
+        this.activeBoosts.push('Rapid Ember');
+        break;
+      case 'fireball_count':
+        this.player.fireballCount = Math.min(3, this.player.fireballCount + 1);
+        this.activeBoosts.push('Split Fireball');
+        break;
+      case 'scythe_size':
+        this.player.scytheRadius = Math.min(29, this.player.scytheRadius + 5);
+        this.activeBoosts.push('Giant Scythe');
+        break;
+      case 'scythe_count':
+        this.player.scytheCount = Math.min(3, this.player.scytheCount + 1);
+        this.activeBoosts.push('Extra Scythe');
+        break;
+      case 'scythe_speed':
+        this.player.scytheAngularSpeed = Math.min(
+          7.2,
+          this.player.scytheAngularSpeed * 1.25
+        );
+        this.activeBoosts.push('Whirling Edge');
+        break;
+      case 'scythe_damage':
+        this.player.scytheDamage = Math.min(
+          this.player.swordDamage - 0.5,
+          Number((this.player.scytheDamage + 0.5).toFixed(2))
+        );
+        this.activeBoosts.push('Honed Crescent');
+        break;
+      case 'lightning_damage':
+        this.player.lightningDamage += 1;
+        this.activeBoosts.push('High Voltage');
+        break;
+      case 'lightning_cooldown':
+        this.player.lightningCooldown = Math.max(
+          0.62,
+          this.player.lightningCooldown * 0.8
+        );
+        this.activeBoosts.push('Storm Cadence');
+        break;
+      case 'lightning_count':
+        this.player.lightningCount = Math.min(4, this.player.lightningCount + 1);
+        this.activeBoosts.push('Chain Strike');
+        break;
+      case 'shield_size':
+        this.player.shieldArc = Math.min(
+          (156 * Math.PI) / 180,
+          this.player.shieldArc + (28 * Math.PI) / 180
+        );
+        this.activeBoosts.push('Bulwark Shield');
+        break;
+      case 'shield_count':
+        this.player.shieldCount = Math.min(4, this.player.shieldCount + 1);
+        this.player.shieldArc = Math.max(
+          (38 * Math.PI) / 180,
+          this.player.shieldArc * 0.82
+        );
+        this.activeBoosts.push('Split Bucklers');
+        break;
+      case 'aura_area':
+        this.player.slowAuraRadius = Math.min(230, this.player.slowAuraRadius + 28);
+        this.player.poisonAuraRadius = Math.min(230, this.player.poisonAuraRadius + 28);
+        this.activeBoosts.push('Expanding Auras');
+        break;
+      case 'slow_strength':
+        this.player.slowAuraStrength = Math.min(
+          0.74,
+          Number((this.player.slowAuraStrength + 0.14).toFixed(2))
+        );
+        this.activeBoosts.push('Deep Chill');
+        break;
+      case 'poison_rate':
+        this.player.poisonTickInterval = Math.max(
+          0.22,
+          Number((this.player.poisonTickInterval * 0.78).toFixed(3))
+        );
+        this.activeBoosts.push('Festering Spores');
         break;
     }
   }
@@ -1446,7 +2357,7 @@ export class GameEngine {
     const bossHp = boss ? boss.hp : null;
     const bossMaxHp = boss ? boss.maxHp : null;
 
-    const signature = `${this.gameState}|${this.player.hp}/${this.player.maxHp}|${this.roomNumber}|${this.enemies.length}/${this.totalEnemiesInRoom}|${this.totalDefeated}|${this.doorState}|${this.activeBoosts.length}|${this.bestRoom}|${bossHp ?? 'none'}`;
+    const signature = `${this.gameState}|${this.player.hp}/${this.player.maxHp}|${this.roomNumber}|${this.enemies.length}/${this.totalEnemiesInRoom}|${this.totalDefeated}|${this.doorState}|${this.player.unlockedAttacks.join(',')}|${this.activeBoosts.length}|${this.bestRoom}|${bossHp ?? 'none'}`;
     if (!force && signature === this.lastHudSignature) return;
     this.lastHudSignature = signature;
 
@@ -1459,6 +2370,7 @@ export class GameEngine {
       totalEnemiesInRoom: this.totalEnemiesInRoom,
       totalDefeated: this.totalDefeated,
       doorState: this.doorState,
+      unlockedAttacks: [...this.player.unlockedAttacks],
       activeBoosts: [...this.activeBoosts],
       bestRoom: this.bestRoom,
       bossHp,
@@ -1491,12 +2403,16 @@ export class GameEngine {
 
     this.renderStoneChamber(ctx);
     this.renderDoors(ctx);
+    this.renderAuras(ctx);
     this.renderShrines(ctx);
     this.renderSlashes(ctx);
     this.renderExplosions(ctx);
     this.renderEnemies(ctx);
+    this.renderLightningBolts(ctx);
     this.renderProjectiles(ctx);
     this.renderPlayer(ctx);
+    this.renderShields(ctx);
+    this.renderOrbitingScythe(ctx);
     this.renderParticles(ctx);
     this.renderFloatingLabels(ctx);
 
@@ -1644,26 +2560,114 @@ export class GameEngine {
     }
   }
 
+  private renderAuras(ctx: CanvasRenderingContext2D): void {
+    const p = this.player;
+    const now = performance.now() * 0.001;
+
+    if (p.unlockedAttacks.includes('slow_aura')) {
+      ctx.save();
+      ctx.translate(p.x, p.y);
+      ctx.fillStyle = 'rgba(34, 211, 238, 0.065)';
+      ctx.beginPath();
+      ctx.arc(0, 0, p.slowAuraRadius, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.rotate(-now * 0.35);
+      ctx.strokeStyle = 'rgba(34, 211, 238, 0.36)';
+      ctx.lineWidth = 1.5;
+      ctx.setLineDash([8, 8]);
+      ctx.beginPath();
+      ctx.arc(0, 0, p.slowAuraRadius, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.restore();
+    }
+
+    if (p.unlockedAttacks.includes('poison_aura')) {
+      const pulseBoost = p.poisonPulseTimer > 0 ? p.poisonPulseTimer / 0.22 : 0;
+      ctx.save();
+      ctx.translate(p.x, p.y);
+      ctx.fillStyle = `rgba(74, 222, 128, ${0.075 + pulseBoost * 0.08})`;
+      ctx.beginPath();
+      ctx.arc(0, 0, p.poisonAuraRadius, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.rotate(now * 0.45);
+      ctx.strokeStyle = `rgba(74, 222, 128, ${0.38 + pulseBoost * 0.35})`;
+      ctx.lineWidth = 1.5 + pulseBoost;
+      ctx.setLineDash([4, 7]);
+      ctx.beginPath();
+      ctx.arc(0, 0, p.poisonAuraRadius, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.restore();
+    }
+  }
+
+  private renderShields(ctx: CanvasRenderingContext2D): void {
+    const p = this.player;
+    if (!p.unlockedAttacks.includes('shield')) return;
+
+    const isFlash = p.shieldBlockFlash > 0;
+    ctx.save();
+    ctx.translate(p.x, p.y);
+
+    for (let k = 0; k < p.shieldCount; k++) {
+      const shieldAngle = p.facingAngle + (Math.PI * 2 * k) / p.shieldCount;
+      const startA = shieldAngle - p.shieldArc * 0.5;
+      const endA = shieldAngle + p.shieldArc * 0.5;
+
+      // Outer cyan aura rim
+      ctx.strokeStyle = isFlash
+        ? 'rgba(224, 242, 254, 0.95)'
+        : 'rgba(56, 189, 248, 0.55)';
+      ctx.lineWidth = isFlash ? 8 : 6;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.arc(0, 0, p.shieldOrbitRadius, startA, endA);
+      ctx.stroke();
+
+      // Crisp inner steel core
+      ctx.strokeStyle = isFlash ? '#FFFFFF' : '#E2E8F0';
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.arc(0, 0, p.shieldOrbitRadius, startA + 0.04, endA - 0.04);
+      ctx.stroke();
+    }
+
+    ctx.restore();
+  }
+
   private renderShrines(ctx: CanvasRenderingContext2D): void {
     for (const shrine of this.shrines) {
       const alpha = shrine.claimed ? Math.max(0, 1 - shrine.fadeTimer / 0.25) : 1;
       const pulse = 1 + Math.sin(shrine.pulsePhase) * 0.08;
+      const isAbility = Boolean(shrine.boost.unlockAttack);
 
       ctx.save();
       ctx.globalAlpha = alpha;
       ctx.translate(shrine.x, shrine.y);
 
       ctx.strokeStyle = shrine.boost.accent;
-      ctx.globalAlpha = alpha * 0.35;
-      ctx.lineWidth = 1.5;
+      ctx.globalAlpha = alpha * (isAbility ? 0.55 : 0.35);
+      ctx.lineWidth = isAbility ? 2 : 1.5;
       ctx.beginPath();
-      ctx.arc(0, 0, shrine.radius * 1.35 * pulse, 0, Math.PI * 2);
+      ctx.arc(0, 0, shrine.radius * 1.38 * pulse, 0, Math.PI * 2);
       ctx.stroke();
 
+      if (isAbility) {
+        ctx.globalAlpha = alpha * 0.28;
+        ctx.setLineDash([4, 5]);
+        ctx.beginPath();
+        ctx.arc(0, 0, shrine.radius * 1.72, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.setLineDash([]);
+      }
+
       ctx.globalAlpha = alpha;
-      ctx.fillStyle = '#242936';
+      ctx.fillStyle = isAbility ? '#19202E' : '#242936';
       ctx.strokeStyle = shrine.boost.accent;
-      ctx.lineWidth = 2;
+      ctx.lineWidth = isAbility ? 2.5 : 2;
       ctx.beginPath();
       ctx.arc(0, 0, shrine.radius, 0, Math.PI * 2);
       ctx.fill();
@@ -1677,6 +2681,13 @@ export class GameEngine {
       ctx.lineTo(-8 * pulse, 0);
       ctx.closePath();
       ctx.fill();
+
+      if (isAbility) {
+        ctx.font = '600 10px "JetBrains Mono", monospace';
+        ctx.textAlign = 'center';
+        ctx.fillStyle = shrine.boost.accent;
+        ctx.fillText('ABILITY', 0, -shrine.radius - 11);
+      }
 
       ctx.font = '600 12px "DM Sans", sans-serif';
       ctx.textAlign = 'center';
@@ -1770,7 +2781,30 @@ export class GameEngine {
       ctx.save();
       ctx.translate(proj.x, proj.y);
 
-      if (proj.kind === 'laser') {
+      if (proj.kind === 'fireball') {
+        ctx.rotate(proj.angle);
+        // Flame wake
+        ctx.fillStyle = 'rgba(249, 115, 22, 0.45)';
+        ctx.beginPath();
+        ctx.moveTo(proj.radius + 3, 0);
+        ctx.lineTo(-proj.radius * 2.1, -proj.radius * 0.85);
+        ctx.lineTo(-proj.radius * 1.4, 0);
+        ctx.lineTo(-proj.radius * 2.1, proj.radius * 0.85);
+        ctx.closePath();
+        ctx.fill();
+
+        // Outer fireball glow
+        ctx.fillStyle = '#F97316';
+        ctx.beginPath();
+        ctx.arc(0, 0, proj.radius, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Bright molten core
+        ctx.fillStyle = '#FEF08A';
+        ctx.beginPath();
+        ctx.arc(1.5, 0, proj.radius * 0.52, 0, Math.PI * 2);
+        ctx.fill();
+      } else if (proj.kind === 'laser') {
         ctx.rotate(proj.angle);
         ctx.fillStyle = 'rgba(232, 121, 249, 0.35)';
         ctx.fillRect(-14, -4, 24, 8);
@@ -1801,6 +2835,107 @@ export class GameEngine {
 
       ctx.restore();
     }
+  }
+
+  private renderLightningBolts(ctx: CanvasRenderingContext2D): void {
+    for (const bolt of this.lightningBolts) {
+      const fade = Math.max(0, 1 - bolt.elapsed / bolt.duration);
+      ctx.save();
+
+      // Electric ground impact ring
+      ctx.globalAlpha = fade * 0.75;
+      ctx.strokeStyle = '#38BDF8';
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.arc(
+        bolt.targetX,
+        bolt.targetY,
+        14 + (1 - fade) * 22,
+        0,
+        Math.PI * 2
+      );
+      ctx.stroke();
+
+      // Outer cyan lightning glow
+      ctx.globalAlpha = fade * 0.55;
+      ctx.strokeStyle = '#38BDF8';
+      ctx.lineWidth = 7;
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+      ctx.beginPath();
+      bolt.points.forEach((pt, idx) => {
+        if (idx === 0) ctx.moveTo(pt.x, pt.y);
+        else ctx.lineTo(pt.x, pt.y);
+      });
+      ctx.stroke();
+
+      // Bright electric yellow-white core bolt
+      ctx.globalAlpha = fade;
+      ctx.strokeStyle = '#FEF9C3';
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      bolt.points.forEach((pt, idx) => {
+        if (idx === 0) ctx.moveTo(pt.x, pt.y);
+        else ctx.lineTo(pt.x, pt.y);
+      });
+      ctx.stroke();
+
+      ctx.restore();
+    }
+  }
+
+  private renderOrbitingScythe(ctx: CanvasRenderingContext2D): void {
+    if (!this.player.unlockedAttacks.includes('scythe')) return;
+
+    const p = this.player;
+    ctx.save();
+
+    // Subtle orbit track around player
+    ctx.strokeStyle = 'rgba(226, 232, 240, 0.08)';
+    ctx.lineWidth = 1;
+    ctx.setLineDash([3, 7]);
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, p.scytheOrbitRadius, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    const count = p.scytheCount;
+    const scale = p.scytheRadius / 15;
+    for (let k = 0; k < count; k++) {
+      const angle = p.scytheAngle + (Math.PI * 2 * k) / count;
+      const sx = p.x + Math.cos(angle) * p.scytheOrbitRadius;
+      const sy = p.y + Math.sin(angle) * p.scytheOrbitRadius;
+
+      ctx.save();
+      ctx.translate(sx, sy);
+      ctx.rotate(angle + Math.PI * 0.5);
+      ctx.scale(scale, scale);
+
+      // Scythe shaft
+      ctx.strokeStyle = '#94A3B8';
+      ctx.lineWidth = 2.5;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(-12, 5);
+      ctx.lineTo(10, -4);
+      ctx.stroke();
+
+      // Curved crescent scythe blade
+      ctx.fillStyle = '#E2E8F0';
+      ctx.strokeStyle = '#38BDF8';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(10, -4);
+      ctx.quadraticCurveTo(16, -15, -4, -14);
+      ctx.quadraticCurveTo(7, -10, 6, -3);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.restore();
+    }
+
+    ctx.restore();
   }
 
   private renderEnemies(ctx: CanvasRenderingContext2D): void {
@@ -1852,6 +2987,18 @@ export class GameEngine {
         this.renderMissileBatShape(ctx, enemy, isFlashing);
       } else {
         this.renderClassicBatShape(ctx, enemy, isFlashing);
+      }
+
+      if (
+        this.player.unlockedAttacks.includes('slow_aura') &&
+        Math.hypot(this.player.x - enemy.x, this.player.y - enemy.y) <=
+          this.player.slowAuraRadius + enemy.radius
+      ) {
+        ctx.strokeStyle = 'rgba(34, 211, 238, 0.52)';
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.arc(0, 0, enemy.radius + 4, 0, Math.PI * 2);
+        ctx.stroke();
       }
 
       if (enemy.maxHp > 1 && enemy.hp < enemy.maxHp) {
